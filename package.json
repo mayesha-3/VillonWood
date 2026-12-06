@@ -1,0 +1,12 @@
+{
+  "name": "villonwood",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:backend": "npm --prefix frontend/backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev:frontend",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix frontend/backend start"
+  }
+}

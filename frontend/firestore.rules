@@ -1,0 +1,107 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isMainAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in ['mayeshaafrooz@gmail.com', 'afrozmohima@gmail.com'];
+    }
+
+    function isAdmin() {
+      return isMainAdmin()
+        || (isSignedIn() && currentUserDoc().data.role == 'admin');
+    }
+
+    function isTeacherOrAdmin() {
+      return isAdmin()
+        || (isSignedIn() && currentUserDoc().data.role == 'teacher');
+    }
+
+    function isNotRestricted() {
+      return isSignedIn() && !(currentUserDoc().data.isRestricted == true);
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isTeacherOrAdmin());
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isAdmin()
+        || (isSignedIn()
+            && request.auth.uid == userId
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.approvedRole == resource.data.approvedRole
+            && request.resource.data.isRestricted == resource.data.isRestricted
+            && request.resource.data.course == resource.data.course);
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+    }
+
+    // Words of the Day (teachers & admins publish; all signed-in users read)
+    match /wordsOfTheDay/{dateId} {
+      allow read: if isSignedIn();
+      allow write: if isTeacherOrAdmin();
+    }
+
+    // Weekly Quizzes (teachers & admins publish; all signed-in users read)
+    match /quizzes/{weekId} {
+      allow read: if isSignedIn();
+      allow write: if isTeacherOrAdmin();
+    }
+
+    // Weekly Quiz Results (learners submit their own; teachers & admins read all)
+    match /quizResults/{resultId} {
+      allow read: if isTeacherOrAdmin()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+
+      match /submissions/{userId} {
+        allow read: if isTeacherOrAdmin() || (isSignedIn() && request.auth.uid == userId);
+        allow create, update: if isSignedIn() && request.auth.uid == userId;
+      }
+    }
+
+    // Group Chat Messages per village/city building
+    match /groupChats/{locationId}/messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create: if isNotRestricted();
+      allow delete: if isAdmin();
+    }
+
+    // Villon Gazette Social Posts, Likes & Comments
+    match /socialPosts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isNotRestricted();
+      allow update: if isSignedIn();
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.authorId == request.auth.uid);
+    }
+
+    match /socialMeta/{postId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /socialComments/{commentId} {
+      allow read: if isSignedIn();
+      allow create: if isNotRestricted();
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.authorId == request.auth.uid);
+    }
+
+    // Abuse Reports & App Ratings
+    match /abuseReports/{reportId} {
+      allow create: if isSignedIn();
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /appRatings/{ratingId} {
+      allow create: if isSignedIn();
+      allow read, delete: if isAdmin();
+    }
+  }
+}
